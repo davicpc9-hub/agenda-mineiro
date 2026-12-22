@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14110f">
+  <meta name="robots" content="noindex">
+  <title>Painel — Agenda</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    .topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0; }
+    .topo h1 { font-family: var(--display); font-size: 22px; margin: 0; }
+    .nav { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; }
+    .nav button { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+    .nav .data { flex: 1; text-align: center; font-weight: 700; font-size: 18px; }
+    .nav .data small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .stat { background: var(--card); border-radius: 12px; padding: 10px; text-align: center; }
+    .stat b { display: block; font-size: 22px; }
+    .stat span { font-size: 12px; color: var(--muted); }
+    .linha { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: var(--card); margin-bottom: 8px; border-left: 4px solid var(--line); }
+    .linha .h { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 17px; }
+    .linha .quem b { display: block; font-size: 16px; }
+    .linha .quem span { font-size: 13px; color: var(--muted); }
+    .linha.ag { border-left-color: var(--accent); }
+    .linha.atendido { border-left-color: var(--ok); opacity: .6; }
+    .linha.faltou { border-left-color: var(--bad); opacity: .6; }
+    .linha.livre { background: transparent; border: 1px dashed var(--line); border-left: 4px solid transparent; }
+    .linha.livre .quem { color: var(--muted); }
+    .linha.bloq { background: transparent; opacity: .55; border-left-color: #555; }
+    .linha.agora { outline: 2px solid var(--accent); }
+    .acts { display: flex; gap: 6px; }
+    .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 17px; text-decoration: none; color: var(--text); }
+    .ic.ok { color: var(--ok); } .ic.bad { color: var(--bad); }
+    .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--card-2); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
+    .menu { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; z-index: 10; }
+    .menu-in { width: 100%; max-width: 560px; margin: 0 auto; background: var(--card); border-radius: 18px 18px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); }
+    .menu-in h3 { margin: 0 0 14px; font-size: 18px; }
+    .login { max-width: 320px; margin: 18vh auto 0; text-align: center; }
+    .login input { text-align: center; font-size: 28px; letter-spacing: .4em; }
+  </style>
+</head>
+<body>
+<main class="wrap" style="padding-bottom:40px">
+
+  <section id="telaLogin" class="login" hidden>
+    <h1 style="font-family:var(--display)">Painel</h1>
+    <p style="color:var(--muted)">Digite o PIN para ver a agenda</p>
+    <label class="campo"><input id="inPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
+    <button class="btn" id="btnEntrar">Entrar</button>
+    <div class="erro" id="erroLogin" hidden></div>
+    <p class="demo-tag" id="demoLogin" hidden>Demonstração: PIN 1234</p>
+  </section>
+
+  <section id="telaAgenda" hidden>
+    <div class="topo">
+      <h1 id="nomeNegocio">Agenda</h1>
+      <div class="acts">
+        <button class="ic" id="btnAtualizar" title="Atualizar">↻</button>
+        <button class="ic" id="btnMenuDia" title="Opções do dia">⋯</button>
+      </div>
+    </div>
+    <div class="nav">
+      <button id="btnAnt" aria-label="Dia anterior">‹</button>
+      <div class="data" id="dataTxt"></div>
+      <button id="btnProx" aria-label="Próximo dia">›</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sAg">–</b><span>agendados</span></div>
+      <div class="stat"><b id="sLivre">–</b><span>livres</span></div>
+      <div class="stat"><b id="sFeito">–</b><span>atendidos</span></div>
+    </div>
+    <div id="lista"><div class="skel"></div></div>
+    <p class="rodape"><a href="#" id="btnSair">Sair</a></p>
+  </section>
+</main>
+
+<div class="menu" id="menu" hidden><div class="menu-in" id="menuIn"></div></div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const PINKEY = 'agenda_pin';
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  let pin = localStorage.getItem(PINKEY) || '';
+  let dataAtual = iso(new Date());
+  let dados = null;
+
+  $('demoLogin').hidden = !API.demo;
+  $('btnEntrar').onclick = entrar;
+  $('inPin').onkeydown = e => { if (e.key === 'Enter') entrar(); };
+  $('btnAnt').onclick = () => mudarDia(-1);
+  $('btnProx').onclick = () => mudarDia(1);
+  $('btnAtualizar').onclick = () => carregar();
+  $('btnSair').onclick = e => { e.preventDefault(); localStorage.removeItem(PINKEY); pin = ''; mostrarLogin(); };
+  $('btnMenuDia').onclick = menuDia;
+  $('menu').onclick = e => { if (e.target.id === 'menu') fecharMenu(); };
+  $('dataTxt').onclick = () => { dataAtual = iso(new Date()); carregar(); };
+
+  pin ? carregar() : mostrarLogin();
+  setInterval(() => { if (pin && !document.hidden && $('menu').hidden) carregar(true); }, 60000);
+
+  function mostrarLogin() { $('telaLogin').hidden = false; $('telaAgenda').hidden = true; $('inPin').value = ''; $('inPin').focus(); }
+
+  async function entrar() {
+    pin = $('inPin').value.trim();
+    const r = await API.call('painel', { pin, data: dataAtual });
+    if (!r.ok) { $('erroLogin').textContent = r.erro; $('erroLogin').hidden = false; pin = ''; return; }
+    localStorage.setItem(PINKEY, pin);
+    $('erroLogin').hidden = true;
+    render(r);
+  }
+
+  function mudarDia(n) {
+    const [y, m, d] = dataAtual.split('-').map(Number);
+    dataAtual = iso(new Date(y, m - 1, d + n));
+    carregar();
+  }
+
+  async function carregar(silencioso) {
+    if (!silencioso) $('lista').innerHTML = '<div class="skel"></div><div class="skel" style="margin-top:8px"></div>';
+    const r = await API.call('painel', { pin, data: dataAtual });
+    if (!r.ok) {
+      if (/PIN/.test(r.erro || '')) { localStorage.removeItem(PINKEY); pin = ''; mostrarLogin(); return; }
+      $('lista').innerHTML = '<div class="erro">' + esc(r.erro) + '</div>';
+      return;
+    }
+    render(r);
+  }
+
+  function render(r) {
+    dados = r;
+    $('telaLogin').hidden = true; $('telaAgenda').hidden = false;
+    $('nomeNegocio').textContent = r.nome || 'Agenda';
+    const hoje = iso(new Date());
+    const amanha = iso(new Date(Date.now() + 86400000));
+    const titulo = r.data === hoje ? 'Hoje' : r.data === amanha ? 'Amanhã' : r.rotulo.split(' ')[0];
+    $('dataTxt').innerHTML = esc(titulo) + '<small>' + esc(r.rotulo) + (r.data !== hoje ? ' · toque p/ hoje' : '') + '</small>';
+
+    const ags = r.horarios.filter(h => h.agendamento);
+    $('sAg').textContent = ags.length;
+    $('sLivre').textContent = r.horarios.filter(h => !h.agendamento && !h.bloqueado).length;
+    $('sFeito').textContent = ags.filter(h => h.agendamento.status === 'atendido').length;
+
+    if (r.fechado && !ags.length) { $('lista').innerHTML = '<div class="vazio">Fechado neste dia.</div>'; return; }
+    if (r.diaBloqueado && !ags.length) { $('lista').innerHTML = '<div class="vazio">Dia bloqueado. Use ⋯ para liberar.</div>'; return; }
+
+    // destaca o horário atual
+    const agoraMin = new Date().getHours() * 60 + new Date().getMinutes();
+    let idxAgora = -1;
+    if (r.data === hoje) r.horarios.forEach((h, i) => { const [hh, mm] = h.hora.split(':').map(Number); if (hh * 60 + mm <= agoraMin) idxAgora = i; });
+
+    $('lista').innerHTML = r.horarios.map((h, i) => {
+      const a = h.agendamento;
+      const agora = i === idxAgora ? ' agora' : '';
+      if (a) {
+        const cls = a.status === 'atendido' ? 'atendido' : a.status === 'faltou' ? 'faltou' : 'ag';
+        const tag = a.status === 'atendido' ? '<span class="tag">atendido</span>' : a.status === 'faltou' ? '<span class="tag">faltou</span>' : (a.origem === 'painel' ? '<span class="tag">encaixe</span>' : '');
+        return '<div class="linha ' + cls + agora + '"><div class="h">' + h.hora + '</div>' +
+          '<div class="quem"><b>' + esc(a.nome) + tag + '</b><span>' + esc(a.servico || '') + '</span></div>' +
+          '<div class="acts">' + (a.status === 'confirmado' ? '<button class="ic ok" data-ok="' + a.id + '" title="Atendido">✓</button>' : '') +
+          '<button class="ic" data-mais="' + i + '" title="Mais">⋯</button></div></div>';
+      }
+      if (h.bloqueado) {
+        return '<div class="linha bloq' + agora + '"><div class="h">' + h.hora + '</div><div class="quem">Bloqueado</div>' +
+          '<div class="acts"><button class="ic" data-desb="' + h.hora + '" title="Liberar">↺</button></div></div>';
+      }
+      return '<div class="linha livre' + agora + '"><div class="h">' + h.hora + '</div><div class="quem">Livre</div>' +
+        '<div class="acts"><button class="ic" data-livre="' + h.hora + '" title="Opções">+</button></div></div>';
+    }).join('');
+
+    $('lista').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => status(b.dataset.ok, 'atendido'));
+    $('lista').querySelectorAll('[data-mais]').forEach(b => b.onclick = () => menuAgendamento(r.horarios[+b.dataset.mais]));
+    $('lista').querySelectorAll('[data-livre]').forEach(b => b.onclick = () => menuLivre(b.dataset.livre));
+    $('lista').querySelectorAll('[data-desb]').forEach(b => b.onclick = () => acao('bloquear', { data: dataAtual, hora: b.dataset.desb, desbloquear: true }));
+  }
+
+  async function status(id, s) { await acao('status', { id, status: s }); }
+
+  async function acao(nome, corpo) {
+    fecharMenu();
+    const r = await API.call(nome, Object.assign({ pin }, corpo));
+    if (!r.ok) { alert(r.erro); }
+    carregar(true);
+  }
+
+  function menuAgendamento(h) {
+    const a = h.agendamento;
+    const tel = a.telefone ? (a.telefone.length <= 11 ? '55' + a.telefone : a.telefone) : '';
+    const [y, m, d] = dados.data.split('-');
+    const msg = 'Olá ' + a.nome.split(' ')[0] + '! Passando para lembrar do seu horário' +
+      (dados.data === iso(new Date()) ? ' hoje' : ' dia ' + d + '/' + m) + ' às ' + h.hora + ' (' + (a.servico || 'atendimento') + ') na ' + (dados.nome || 'barbearia') +
+      '. Está confirmado? Se não puder vir, me avisa que eu libero a vaga 👍';
+    abrirMenu('<h3>' + esc(a.nome) + ' · ' + h.hora + '</h3>' +
+      '<p style="color:var(--muted);margin-top:-8px">' + esc(a.servico || '') + (a.telefone ? ' · ' + esc(formatTel(a.telefone)) : '') + '</p>' +
+      (tel ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(msg) + '">💬 Lembrar no WhatsApp</a>' : '') +
+      (a.status !== 'atendido' ? '<button class="btn sec" data-s="atendido">✓ Atendido</button>' : '') +
+      (a.status !== 'faltou' ? '<button class="btn sec" data-s="faltou">✗ Não veio</button>' : '') +
+      (a.status !== 'confirmado' ? '<button class="btn sec" data-s="confirmado">↺ Voltar para confirmado</button>' : '') +
+      '<button class="btn sec" data-s="cancelado" style="color:var(--bad)">Cancelar e liberar o horário</button>' +
+      '<button class="btn sec" data-fechar>Fechar</button>');
+    $('menuIn').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+      if (b.dataset.s === 'cancelado' && !confirm('Cancelar o horário de ' + a.nome + '?')) return;
+      status(a.id, b.dataset.s);
+    });
+  }
+
+  function menuLivre(hora) {
+    abrirMenu('<h3>' + hora + ' · livre</h3>' +
+      '<label class="campo"><span>Encaixar cliente (nome)</span><input id="inEncaixe" placeholder="Nome do cliente"></label>' +
+      '<label class="campo"><span>WhatsApp (opcional)</span><input id="inEncaixeTel" type="tel" inputmode="tel"></label>' +
+      '<button class="btn" id="btnEncaixe">Marcar ' + hora + '</button>' +
+      '<button class="btn sec" id="btnBloq">Bloquear este horário</button>' +
+      '<button class="btn sec" data-fechar>Fechar</button>');
+    $('btnEncaixe').onclick = () => {
+      const nome = $('inEncaixe').value.trim();
+      if (nome.length < 2) { $('inEncaixe').focus(); return; }
+      acao('agendar', { data: dataAtual, hora, nome, telefone: $('inEncaixeTel').value, servico: 'Encaixe' });
+    };
+    $('btnBloq').onclick = () => acao('bloquear', { data: dataAtual, hora });
+  }
+
+  function menuDia() {
+    if (!dados) return;
+    abrirMenu('<h3>' + esc(dados.rotulo) + '</h3>' +
+      (dados.diaBloqueado
+        ? '<button class="btn" id="btnDia">Liberar o dia todo</button>'
+        : '<button class="btn sec" id="btnDia" style="color:var(--bad)">Fechar o dia todo (folga / feriado)</button>') +
+      '<p style="color:var(--muted);font-size:13px">Fechar o dia tira todos os horários livres do site. Quem já marcou continua marcado — avise pelo WhatsApp.</p>' +
+      '<button class="btn sec" data-fechar>Fechar</button>');
+    $('btnDia').onclick = () => acao('bloquear', { data: dataAtual, hora: '*', desbloquear: dados.diaBloqueado });
+  }
+
+  function abrirMenu(html) {
+    $('menuIn').innerHTML = html; $('menu').hidden = false;
+    $('menuIn').querySelectorAll('[data-fechar]').forEach(b => b.onclick = fecharMenu);
+  }
+  function fecharMenu() { $('menu').hidden = true; }
+  function formatTel(t) { const d = t.replace(/^55(?=\d{10,11}$)/, ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+})();
+</script>
+</body>
+</html>

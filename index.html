@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14110f">
+  <title>Agendar horário</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="brand">
+    <h1><span class="pole" aria-hidden="true"></span><span id="nome"></span></h1>
+    <p id="slogan"></p>
+    <span class="demo-tag" id="demoTag" hidden>Modo demonstração</span>
+  </header>
+
+  <!-- horário já marcado neste celular -->
+  <section id="meuHorario" hidden></section>
+
+  <div id="fluxo">
+    <section class="step">
+      <h2><b>1</b>Serviço</h2>
+      <div class="servicos" id="servicos"><div class="skel"></div><div class="skel"></div></div>
+    </section>
+
+    <section class="step">
+      <h2><b>2</b>Dia</h2>
+      <div class="dias" id="dias"><div class="skel" style="width:300px"></div></div>
+    </section>
+
+    <section class="step">
+      <h2><b>3</b>Horário</h2>
+      <div class="horas" id="horas"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    </section>
+
+    <section class="step" id="passoDados" hidden>
+      <h2><b>4</b>Seus dados</h2>
+      <label class="campo"><span>Seu nome</span><input id="inNome" autocomplete="name" placeholder="Ex.: João Silva" maxlength="60"></label>
+      <label class="campo"><span>WhatsApp com DDD</span><input id="inTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" maxlength="16"></label>
+      <div class="erro" id="erro" hidden></div>
+    </section>
+  </div>
+
+  <section id="sucesso" hidden></section>
+
+  <p class="rodape" id="rodape"></p>
+</main>
+
+<div class="barra" id="barra">
+  <div class="barra-in">
+    <div class="resumo" id="resumo">Escolha o serviço, o dia e o horário</div>
+    <button class="btn" id="btnConfirmar" disabled>Confirmar agendamento</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const MEU = 'agenda_meu_horario';
+  const st = { dados: null, servico: null, dia: null, hora: null, enviando: false };
+
+  $('nome').textContent = CONFIG.NOME || '';
+  $('slogan').textContent = CONFIG.SLOGAN || '';
+  $('demoTag').hidden = !API.demo;
+
+  // preenche nome/telefone de visitas anteriores
+  try {
+    const salvo = JSON.parse(localStorage.getItem('agenda_cliente') || 'null');
+    if (salvo) { $('inNome').value = salvo.nome || ''; $('inTel').value = salvo.telefone || ''; }
+  } catch (e) {}
+
+  $('inTel').addEventListener('input', e => { e.target.value = mascara(e.target.value); atualizar(); });
+  $('inNome').addEventListener('input', atualizar);
+  $('btnConfirmar').addEventListener('click', confirmar);
+
+  carregar();
+
+  async function carregar() {
+    const r = await API.call('slots');
+    if (!r.ok) { $('horas').innerHTML = '<div class="vazio" style="grid-column:1/-1">' + esc(r.erro || 'Erro ao carregar.') + '</div>'; return; }
+    st.dados = r;
+    if (r.negocio && r.negocio.nome) { $('nome').textContent = r.negocio.nome; document.title = 'Agendar — ' + r.negocio.nome; }
+    const rod = [];
+    if (r.negocio.endereco) rod.push(esc(r.negocio.endereco));
+    if (r.negocio.whatsapp) rod.push('<a href="https://wa.me/' + r.negocio.whatsapp + '">Falar no WhatsApp</a>');
+    $('rodape').innerHTML = rod.join(' · ');
+
+    if (!st.servico && r.servicos.length) st.servico = r.servicos[0].nome;
+    if (!st.dia || !r.dias.some(d => d.data === st.dia && d.horarios.some(h => h.livre))) {
+      const primeiro = r.dias.find(d => d.horarios.some(h => h.livre));
+      st.dia = primeiro ? primeiro.data : null;
+      st.hora = null;
+    }
+    renderServicos(); renderDias(); renderHoras(); mostrarMeuHorario(); atualizar();
+  }
+
+  function renderServicos() {
+    $('servicos').innerHTML = st.dados.servicos.map(s =>
+      '<button class="serv" aria-pressed="' + (s.nome === st.servico) + '" data-s="' + esc(s.nome) + '"><strong>' + esc(s.nome) + '</strong>' +
+      (s.preco ? '<span>R$ ' + esc(s.preco) + '</span>' : '') + '</button>').join('');
+    $('servicos').querySelectorAll('.serv').forEach(b => b.onclick = () => { st.servico = b.dataset.s; renderServicos(); atualizar(); });
+  }
+
+  function renderDias() {
+    $('dias').innerHTML = st.dados.dias.map(d => {
+      const livres = d.horarios.filter(h => h.livre).length;
+      const [rot, ...resto] = d.rotulo.split(' ');
+      const sub = livres ? livres + (livres === 1 ? ' vaga' : ' vagas') : (d.horarios.length ? 'lotado' : 'fechado');
+      return '<button class="dia" ' + (livres ? '' : 'disabled ') + 'aria-pressed="' + (d.data === st.dia) + '" data-d="' + d.data + '">' +
+        '<strong>' + esc(rot) + (resto.length ? ' <small>' + esc(resto.join(' ')) + '</small>' : '') + '</strong><span>' + sub + '</span></button>';
+    }).join('');
+    $('dias').querySelectorAll('.dia').forEach(b => b.onclick = () => { st.dia = b.dataset.d; st.hora = null; renderDias(); renderHoras(); atualizar(); });
+  }
+
+  function renderHoras() {
+    const d = st.dados.dias.find(x => x.data === st.dia);
+    const livres = d ? d.horarios.filter(h => h.livre) : [];
+    if (!livres.length) { $('horas').innerHTML = '<div class="vazio" style="grid-column:1/-1">Nenhum horário livre nos próximos dias.</div>'; return; }
+    let html = '', ultimo = '';
+    livres.forEach(h => {
+      const p = Number(h.hora.slice(0, 2)) < 12 ? 'Manhã' : Number(h.hora.slice(0, 2)) < 18 ? 'Tarde' : 'Noite';
+      if (p !== ultimo) { html += '<div class="periodo">' + p + '</div>'; ultimo = p; }
+      html += '<button class="hora" aria-pressed="' + (h.hora === st.hora) + '" data-h="' + h.hora + '">' + h.hora + '</button>';
+    });
+    $('horas').innerHTML = html;
+    $('horas').querySelectorAll('.hora').forEach(b => b.onclick = () => {
+      st.hora = b.dataset.h; renderHoras(); atualizar();
+      $('passoDados').hidden = false;
+      if (!$('inNome').value) setTimeout(() => $('passoDados').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    });
+  }
+
+  function atualizar() {
+    const d = st.dados && st.dados.dias.find(x => x.data === st.dia);
+    $('passoDados').hidden = !st.hora;
+    if (st.hora && d) {
+      $('resumo').innerHTML = '<b>' + esc(st.servico || '') + '</b> · ' + esc(d.rotulo) + ' às <b>' + st.hora + '</b>';
+    } else {
+      $('resumo').textContent = 'Escolha o serviço, o dia e o horário';
+    }
+    const tel = $('inTel').value.replace(/\D/g, '');
+    $('btnConfirmar').disabled = st.enviando || !st.hora || $('inNome').value.trim().length < 2 || tel.length < 10;
+    $('btnConfirmar').textContent = st.enviando ? 'Confirmando…' : 'Confirmar agendamento';
+  }
+
+  async function confirmar() {
+    $('erro').hidden = true;
+    st.enviando = true; atualizar();
+    const corpo = { data: st.dia, hora: st.hora, nome: $('inNome').value.trim(), telefone: $('inTel').value, servico: st.servico };
+    const r = await API.call('agendar', corpo);
+    st.enviando = false;
+    if (!r.ok) {
+      $('erro').textContent = r.erro || 'Não foi possível agendar.';
+      $('erro').hidden = false;
+      atualizar();
+      carregar(); // atualiza horários (alguém pode ter pegado o horário)
+      return;
+    }
+    const d = st.dados.dias.find(x => x.data === st.dia);
+    const meu = Object.assign({}, r.agendamento, { telefone: corpo.telefone, rotulo: d ? d.rotulo : r.agendamento.data });
+    localStorage.setItem(MEU, JSON.stringify(meu));
+    localStorage.setItem('agenda_cliente', JSON.stringify({ nome: corpo.nome, telefone: corpo.telefone }));
+    mostrarSucesso(meu);
+  }
+
+  function mostrarSucesso(a) {
+    $('fluxo').hidden = true; $('barra').hidden = true; $('meuHorario').hidden = true;
+    const n = st.dados.negocio;
+    $('sucesso').innerHTML =
+      '<div class="cartao"><div class="check">✓</div><h3>Horário confirmado!</h3>' +
+      '<div class="quando">' + esc(rotuloLongo(a)) + ' às ' + a.hora + '</div>' +
+      '<p>' + esc(a.servico || '') + ' · ' + esc(a.nome) + '</p>' +
+      (n.mensagem ? '<p>' + esc(n.mensagem) + '</p>' : '') +
+      (n.endereco ? '<p>📍 ' + esc(n.endereco) + '</p>' : '') +
+      '<div class="acoes"><a class="btn" target="_blank" rel="noopener" href="' + linkCalendario(a, n) + '">Salvar na minha agenda</a>' +
+      '<button class="btn sec" id="btnNovo">Marcar outro horário</button></div>' +
+      '<a class="link" href="#" id="btnCancelar">Não vou poder ir — cancelar horário</a></div>';
+    $('sucesso').hidden = false;
+    $('btnNovo').onclick = () => { $('sucesso').hidden = true; $('fluxo').hidden = false; $('barra').hidden = false; st.hora = null; carregar(); };
+    $('btnCancelar').onclick = e => { e.preventDefault(); cancelar(a); };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // mostra, no topo, o horário que este celular já marcou (se ainda não passou)
+  function mostrarMeuHorario() {
+    let a = null;
+    try { a = JSON.parse(localStorage.getItem(MEU) || 'null'); } catch (e) {}
+    const agora = new Date();
+    const hojeIso = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0') + '-' + String(agora.getDate()).padStart(2, '0');
+    if (!a || a.data < hojeIso || !$('sucesso').hidden) { $('meuHorario').hidden = true; return; }
+    $('meuHorario').innerHTML = '<div class="cartao"><p style="margin:0">Seu próximo horário</p>' +
+      '<div class="quando">' + esc(rotuloLongo(a)) + ' às ' + a.hora + '</div><p>' + esc(a.servico || '') + '</p>' +
+      '<a class="link" href="#" id="btnCancelarTopo" style="text-align:left">Cancelar este horário</a></div>';
+    $('meuHorario').hidden = false;
+    $('btnCancelarTopo').onclick = e => { e.preventDefault(); cancelar(a); };
+  }
+
+  async function cancelar(a) {
+    if (!confirm('Cancelar o horário de ' + rotuloLongo(a) + ' às ' + a.hora + '?')) return;
+    const r = await API.call('cancelar', { id: a.id, telefone: a.telefone });
+    if (!r.ok) { alert(r.erro || 'Não foi possível cancelar.'); return; }
+    localStorage.removeItem(MEU);
+    alert('Horário cancelado. Obrigado por avisar — assim outra pessoa pode usar a vaga.');
+    $('sucesso').hidden = true; $('fluxo').hidden = false; $('barra').hidden = false; st.hora = null;
+    carregar();
+  }
+
+  function rotuloLongo(a) {
+    const [y, m, d] = a.data.split('-');
+    const r = (a.rotulo || '').split(' ')[0];
+    return (r === 'Hoje' || r === 'Amanhã') ? r + ' (' + d + '/' + m + ')' : (a.rotulo || d + '/' + m);
+  }
+
+  function linkCalendario(a, n) {
+    const dur = 30;
+    const [y, m, d] = a.data.split('-').map(Number);
+    const [hh, mm] = a.hora.split(':').map(Number);
+    const ini = new Date(y, m - 1, d, hh, mm), fim = new Date(ini.getTime() + dur * 60000);
+    const f = x => x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const p = new URLSearchParams({ action: 'TEMPLATE', text: (a.servico || 'Horário') + ' — ' + (n.nome || ''), dates: f(ini) + '/' + f(fim), location: n.endereco || '' });
+    return 'https://calendar.google.com/calendar/render?' + p.toString();
+  }
+
+  function mascara(v) {
+    const d = v.replace(/\D/g, '').slice(0, 11);
+    if (d.length <= 2) return d.length ? '(' + d : '';
+    if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+    return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+})();
+</script>
+</body>
+</html>

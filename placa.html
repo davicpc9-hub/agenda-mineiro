@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Plaquinha para imprimir</title>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #888; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .barra { padding: 12px; text-align: center; background: #222; color: #eee; }
+    .barra button { padding: 10px 20px; font-size: 16px; font-weight: 700; border: 0; border-radius: 8px; background: #d9a54a; cursor: pointer; }
+    .barra p { margin: 8px 0 0; font-size: 13px; color: #bbb; }
+    .folha { width: 210mm; height: 297mm; margin: 16px auto; background: #14110f; color: #f3ece4; padding: 22mm 18mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .pole { width: 16mm; height: 6mm; border-radius: 2mm; margin-bottom: 8mm;
+      background: repeating-linear-gradient(90deg, #c8372d 0 4mm, #f3ece4 4mm 8mm, #2b4f8a 8mm 12mm, #f3ece4 12mm 16mm); }
+    .nome { font-family: Georgia, serif; font-size: 15mm; line-height: 1.05; font-weight: 700; margin: 0; }
+    .linha { width: 40mm; height: 1mm; background: #d9a54a; margin: 9mm 0; }
+    .prioridade { font-size: 11mm; font-weight: 800; line-height: 1.15; margin: 0; }
+    .prioridade em { font-style: normal; color: #d9a54a; }
+    .sub { font-size: 6mm; color: #c9bdb0; margin: 6mm 0 0; line-height: 1.35; }
+    .qr { background: #fff; padding: 6mm; border-radius: 5mm; margin: 11mm 0 6mm; }
+    .qr img, .qr svg { display: block; width: 78mm; height: 78mm; }
+    .cta { font-size: 8mm; font-weight: 800; margin: 0; }
+    .cam { font-size: 5.5mm; color: #c9bdb0; margin: 3mm 0 0; }
+    .url { margin-top: auto; font-size: 4.5mm; color: #a89c90; word-break: break-all; }
+    @media print { body { background: none; } .barra { display: none; } .folha { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="barra">
+    <button onclick="print()">Imprimir</button>
+    <p id="aviso"></p>
+  </div>
+  <div class="folha">
+    <div class="pole"></div>
+    <h1 class="nome" id="nome"></h1>
+    <div class="linha"></div>
+    <p class="prioridade">Cliente <em>agendado</em><br>tem prioridade</p>
+    <p class="sub">Não quer esperar? Marque seu horário agora<br>e volte direto para a cadeira.</p>
+    <div class="qr" id="qr"></div>
+    <p class="cta">Agende pelo celular</p>
+    <p class="cam">Aponte a câmera para o código</p>
+    <div class="url" id="url"></div>
+  </div>
+<script>
+  const url = CONFIG.SITE_URL || new URL('./', location.href).href;
+  document.getElementById('nome').textContent = CONFIG.NOME || '';
+  document.getElementById('url').textContent = url.replace(/^https?:\/\//, '');
+  if (!CONFIG.SITE_URL) document.getElementById('aviso').textContent = 'Atenção: preencha SITE_URL em config.js com o endereço público do site antes de imprimir.';
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+</script>
+</body>
+</html>
