@@ -20,7 +20,7 @@
   const demoCfg = {
     nome: C.NOME || 'Barbearia',
     whatsapp: '',
-    endereco: 'Endereço de exemplo, 123',
+    endereco: 'Tijucas/SC',
     mensagem: 'Chegue no horário. Cliente agendado tem prioridade!',
     duracao: 30, dias: 7, lead: 30, pin: '1234',
     // índice = getDay() (0 domingo)

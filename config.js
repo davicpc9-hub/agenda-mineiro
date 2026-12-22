@@ -8,10 +8,10 @@ window.CONFIG = {
 
   // Endereço público do site de agendamento (usado no QR Code da plaquinha).
   // Ex.: 'https://seuusuario.github.io/agenda-mineiro/'
-  SITE_URL: '',
+  SITE_URL: 'https://davicpc9-hub.github.io/agenda-mineiro/',
 
   // Usado enquanto carrega e no modo demonstração.
   // Com a planilha ligada, o nome vem da aba Config.
-  NOME: 'Barbearia do Mineiro',
+  NOME: 'Mineiro Studio Barber',
   SLOGAN: 'Agende seu horário em 30 segundos'
 };
