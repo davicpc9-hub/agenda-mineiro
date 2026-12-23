@@ -15,9 +15,10 @@
     .nav .data { flex: 1; text-align: center; font-weight: 700; font-size: 18px; }
     .nav .data small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
-    .stat { background: var(--card); border-radius: 12px; padding: 10px; text-align: center; }
-    .stat b { display: block; font-size: 22px; }
-    .stat span { font-size: 12px; color: var(--muted); }
+    .stat { background: linear-gradient(135deg, #d9a53c 0%, #b07a1a 55%, #8a5c0f 100%); border-radius: 14px; padding: 12px 8px; text-align: center;
+      box-shadow: inset 0 1px 0 rgba(255,235,180,.45), 0 6px 18px rgba(232,184,79,.18); }
+    .stat b { display: block; font-size: 30px; line-height: 1.1; color: #fff; text-shadow: 0 1px 3px rgba(60,35,0,.55); font-variant-numeric: tabular-nums; }
+    .stat span { font-size: 12px; font-weight: 600; color: #fff6e0; text-transform: uppercase; letter-spacing: .05em; text-shadow: 0 1px 2px rgba(60,35,0,.5); }
     .linha { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: var(--card); margin-bottom: 8px; border-left: 4px solid var(--line); }
     .linha .h { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 17px; }
     .linha .quem b { display: block; font-size: 16px; }
@@ -36,6 +37,13 @@
     .menu { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; z-index: 10; }
     .menu-in { width: 100%; max-width: 560px; margin: 0 auto; background: var(--card); border-radius: 18px 18px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); }
     .menu-in h3 { margin: 0 0 14px; font-size: 18px; }
+    .menu-in { max-height: 88vh; overflow-y: auto; }
+    .menu-in .btn { margin-top: 8px; padding: 14px; }
+    .menu-in .btn + .btn { margin-top: 8px; }
+    .secao { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 16px 0 2px; font-weight: 600; }
+    .opcoes { display: flex; gap: 8px; }
+    .opcoes .btn { flex: 1; }
+    .opcoes .btn.mini { padding: 12px 6px; font-size: 15px; }
     .login { max-width: 320px; margin: 18vh auto 0; text-align: center; }
     .login input { text-align: center; font-size: 28px; letter-spacing: .4em; }
   </style>
@@ -187,23 +195,60 @@
     carregar(true);
   }
 
+  function linkSite() { return CONFIG.SITE_URL || new URL('./', location.href).href; }
+  function waLink(tel, texto) { return 'https://wa.me/' + (tel || '') + '?text=' + encodeURIComponent(texto); }
+
   function menuAgendamento(h) {
     const a = h.agendamento;
     const tel = a.telefone ? (a.telefone.length <= 11 ? '55' + a.telefone : a.telefone) : '';
     const [y, m, d] = dados.data.split('-');
-    const msg = 'Olá ' + a.nome.split(' ')[0] + '! Passando para lembrar do seu horário' +
-      (dados.data === iso(new Date()) ? ' hoje' : ' dia ' + d + '/' + m) + ' às ' + h.hora + ' (' + (a.servico || 'atendimento') + ') na ' + (dados.nome || 'barbearia') +
-      '. Está confirmado? Se não puder vir, me avisa que eu libero a vaga 👍';
+    const primeiro = a.nome.split(' ')[0];
+    const negocio = dados.nome || 'barbearia';
+    const quando = (dados.data === iso(new Date()) ? 'hoje' : 'dia ' + d + '/' + m) + ' às ' + h.hora;
+    const servico = a.servico || 'atendimento';
+
+    const msgs = {
+      lembrar: 'Olá ' + primeiro + '! Aqui é da ' + negocio + '. Passando para lembrar do seu horário ' + quando + ' (' + servico + '). ' +
+        'Está confirmado? Se não puder vir, me avisa que eu libero a vaga 👍',
+      atraso: min => 'Olá ' + primeiro + '! Aqui é da ' + negocio + '. O atendimento anterior está levando um pouco mais de tempo, ' +
+        'então seu horário ' + quando + ' vai atrasar uns ' + min + ' minutos. Desculpa o transtorno! Se ficar ruim pra você, me avisa que a gente remarca 🙏',
+      cancelar: 'Olá ' + primeiro + '! Aqui é da ' + negocio + '. Infelizmente vou precisar cancelar seu horário ' + quando + '. ' +
+        'Desculpa! Para escolher um novo horário é só tocar aqui: ' + linkSite(),
+      link: 'Olá ' + primeiro + '! Aqui é da ' + negocio + ' ✂️ Para marcar seu próximo horário é só escolher aqui, leva 30 segundos: ' + linkSite()
+    };
+
+    const btnWa = (txt, texto, extra, cls) => '<a class="btn ' + (cls || 'sec') + '" target="_blank" rel="noopener" ' + (extra || '') +
+      ' href="' + waLink(tel, texto) + '">' + txt + '</a>';
+
     abrirMenu('<h3>' + esc(a.nome) + ' · ' + h.hora + '</h3>' +
-      '<p style="color:var(--muted);margin-top:-8px">' + esc(a.servico || '') + (a.telefone ? ' · ' + esc(formatTel(a.telefone)) : '') + '</p>' +
-      (tel ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(msg) + '">💬 Lembrar no WhatsApp</a>' : '') +
-      (a.status !== 'atendido' ? '<button class="btn sec" data-s="atendido">✓ Atendido</button>' : '') +
-      (a.status !== 'faltou' ? '<button class="btn sec" data-s="faltou">✗ Não veio</button>' : '') +
-      (a.status !== 'confirmado' ? '<button class="btn sec" data-s="confirmado">↺ Voltar para confirmado</button>' : '') +
-      '<button class="btn sec" data-s="cancelado" style="color:var(--bad)">Cancelar e liberar o horário</button>' +
+      '<p style="color:var(--muted);margin-top:-8px">' + esc(servico) + (a.telefone ? ' · ' + esc(formatTel(a.telefone)) : '') + '</p>' +
+      (tel
+        ? '<p class="secao">Mensagem pronta no WhatsApp</p>' +
+          btnWa('💬 Lembrar do horário', msgs.lembrar, '', ' ') +
+          '<button class="btn sec" id="btnAtraso">⏱ Avisar atraso</button>' +
+          '<div class="opcoes" id="opAtraso" hidden>' +
+            [10, 20, 30].map(n => btnWa(n + ' min', msgs.atraso(n), 'data-fecha', 'sec mini')).join('') +
+          '</div>' +
+          btnWa('✕ Cancelar e avisar o cliente', msgs.cancelar, 'data-cancela style="color:var(--bad)"') +
+          btnWa('🔗 Mandar link para agendar', msgs.link, 'data-fecha')
+        : '<p style="color:var(--muted);font-size:13px">Cliente sem WhatsApp cadastrado.</p>') +
+      '<p class="secao">Status</p>' +
+      '<div class="opcoes">' +
+        (a.status !== 'atendido' ? '<button class="btn sec mini" data-s="atendido">✓ Atendido</button>' : '') +
+        (a.status !== 'faltou' ? '<button class="btn sec mini" data-s="faltou">✗ Não veio</button>' : '') +
+        (a.status !== 'confirmado' ? '<button class="btn sec mini" data-s="confirmado">↺ Confirmado</button>' : '') +
+      '</div>' +
+      '<button class="btn sec" data-s="cancelado" style="color:var(--bad)">Só liberar o horário (sem mensagem)</button>' +
       '<button class="btn sec" data-fechar>Fechar</button>');
+
+    if ($('btnAtraso')) $('btnAtraso').onclick = () => { $('opAtraso').hidden = !$('opAtraso').hidden; };
+    $('menuIn').querySelectorAll('[data-fecha]').forEach(el => el.addEventListener('click', () => setTimeout(fecharMenu, 300)));
+    $('menuIn').querySelectorAll('[data-cancela]').forEach(el => el.addEventListener('click', e => {
+      if (!confirm('Cancelar o horário de ' + a.nome + ' e abrir o WhatsApp com o aviso?')) { e.preventDefault(); return; }
+      status(a.id, 'cancelado'); // o link do WhatsApp abre normalmente
+    }));
     $('menuIn').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
-      if (b.dataset.s === 'cancelado' && !confirm('Cancelar o horário de ' + a.nome + '?')) return;
+      if (b.dataset.s === 'cancelado' && !confirm('Cancelar o horário de ' + a.nome + ' sem avisar?')) return;
       status(a.id, b.dataset.s);
     });
   }
@@ -230,6 +275,8 @@
         ? '<button class="btn" id="btnDia">Liberar o dia todo</button>'
         : '<button class="btn sec" id="btnDia" style="color:var(--bad)">Fechar o dia todo (folga / feriado)</button>') +
       '<p style="color:var(--muted);font-size:13px">Fechar o dia tira todos os horários livres do site. Quem já marcou continua marcado — avise pelo WhatsApp.</p>' +
+      '<p class="secao">Divulgar</p>' +
+      '<a class="btn sec" target="_blank" rel="noopener" href="' + waLink('', 'Agende seu horário na ' + (dados.nome || 'barbearia') + ' ✂️ É só escolher aqui: ' + linkSite()) + '">🔗 Enviar link de agendamento</a>' +
       '<button class="btn sec" data-fechar>Fechar</button>');
     $('btnDia').onclick = () => acao('bloquear', { data: dataAtual, hora: '*', desbloquear: dados.diaBloqueado });
   }
